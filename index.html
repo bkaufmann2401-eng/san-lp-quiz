@@ -79,7 +79,12 @@ input[type=password]{width:100%;padding:12px;border:1px solid var(--linie);borde
 footer{text-align:center;color:#8a8a90;font-size:.78rem;padding:18px 0 30px;user-select:none}
 .klein{font-size:.9rem;color:var(--grau)}
 .versteckt{display:none}
-.statbtn{margin:-2px 0 12px;text-align:center;font-weight:600;border-color:var(--rot);color:var(--rot)}
+.ich-kopf{display:flex;justify-content:space-between;align-items:center;margin-bottom:12px}
+.ich-kopf b{display:block;font-size:1.4rem}
+.stufenchip{background:var(--hell);border-radius:20px;padding:6px 12px;font-weight:600;font-size:.9rem}
+.privat{margin:10px 0 0}
+.wechsel{background:none;border:none;color:var(--grau);text-decoration:underline;font:inherit;font-size:.85rem;padding:8px 0 0;cursor:pointer}
+.statbtn{margin:0;text-align:center;font-weight:600;border-color:var(--rot);color:var(--rot)}
 .kacheln{display:grid;grid-template-columns:1fr 1fr;gap:8px}
 .kacheln div{background:var(--hell);border-radius:12px;padding:12px}
 .kacheln b{display:block;font-size:1.5rem}
@@ -139,7 +144,11 @@ const B = i => "abcd"[i] + ")";
 
 let daten = laden();
 try{ navigator.storage && navigator.storage.persist && navigator.storage.persist() }catch(e){}
-let st = {name:null, stufe:null, liste:[], pos:0, wahl:new Set(), geprueft:false, antworten:[]};
+const ICH_KEY="sanlp_ffl_ich";
+function ichLesen(){ try{ const n=localStorage.getItem(ICH_KEY); return STUFE_VON[n]?n:null }catch(e){ return null } }
+function ichSetzen(n){ try{ n?localStorage.setItem(ICH_KEY,n):localStorage.removeItem(ICH_KEY) }catch(e){} }
+const vorname = n => n.split(" ").slice(-1)[0];
+let st = {name:ichLesen(), stufe:STUFE_VON[ichLesen()]||null, liste:[], pos:0, wahl:new Set(), geprueft:false, antworten:[]};
 
 function laden(){ try{ return JSON.parse(localStorage.getItem(LS_KEY)) || {p:{}} }catch(e){ return {p:{}} } }
 function speichern(){ try{ localStorage.setItem(LS_KEY, JSON.stringify(daten)) }catch(e){} }
@@ -156,20 +165,28 @@ function start(){
   st = {name:st.name, stufe:st.stufe, liste:[], pos:0, wahl:new Set(), geprueft:false, antworten:[]};
   app.innerHTML = `
   <div class="held"><img src="medaille.png" alt="SAN-Leistungsabzeichen"><div><b>Fit für die SAN-LP</b><span>Station 1 – Theorie. Übe die Fragen deiner Stufe, so oft du willst.</span></div></div>
-  <div class="karte"><h2>1. Wer bist du?</h2>
-    ${st.name?`<button class="btn zweit statbtn" id="stat">📊 Meine Statistik – ${esc(st.name)}</button>`:""}
-    <div class="namen">${MITGLIEDER.map(n=>`<button class="btn ${st.name===n?'aktiv':''}" data-n="${esc(n)}"><span class="punkt" style="background:${STUFEN[STUFE_VON[n]].farbe};margin:0 6px 0 0;vertical-align:-1px"></span>${esc(n)}</button>`).join("")}</div>
-  </div>
-  <div class="karte"><h2>2. Stufe</h2>${st.name?`<p class="klein" style="margin:-6px 0 10px">Deine Stufe ist voreingestellt – zum Üben kannst du auch eine andere wählen.</p>`:""}
+  ${st.name?`<div class="karte ich">
+    <div class="ich-kopf"><div><span class="klein">Hallo</span><b>${esc(vorname(st.name))} 👋</b></div>
+      <span class="stufenchip"><span class="punkt" style="background:${STUFEN[STUFE_VON[st.name]].farbe};margin:0 5px 0 0;vertical-align:-1px"></span>${STUFEN[STUFE_VON[st.name]].name}</span></div>
+    <button class="btn zweit statbtn" id="stat">📊 Meine Statistik</button>
+    <p class="klein privat">🔒 Dein Lernstand ist nur auf deinem Handy gespeichert – niemand sonst kann ihn sehen.</p>
+    <button class="wechsel" id="wechsel">Nicht ${esc(vorname(st.name))}? Namen ändern</button>
+  </div>`:`<div class="karte"><h2>Wer bist du?</h2>
+    <p class="klein" style="margin:-6px 0 12px">Einmal antippen – dein Handy merkt sich das. 🔒 Dein Lernstand bleibt nur auf deinem Handy.</p>
+    <div class="namen">${MITGLIEDER.map(n=>`<button class="btn" data-n="${esc(n)}">${esc(n)}</button>`).join("")}</div>
+  </div>`}
+  ${st.name?`<div class="karte"><h2>Stufe</h2><p class="klein" style="margin:-6px 0 10px">Deine Stufe ist voreingestellt – zum Üben kannst du auch eine andere wählen.</p>
     <div class="stufen">${Object.entries(STUFEN).map(([k,s])=>`<button class="btn stufe ${st.stufe===k?'aktiv':''}" data-s="${k}"><span class="punkt" style="background:${s.farbe}"></span><b>${s.name}</b><small>${s.max} Fragen im Katalog</small></button>`).join("")}</div>
   </div>
-  <div class="karte"><h2>3. Wie viele Fragen?</h2>
+  <div class="karte"><h2>Wie viele Fragen?</h2>
     <div class="modi" id="modi"></div>
     <p class="klein" style="margin-top:12px">Prüfungsmodus: Sollzeit läuft, die Auswertung gibt es erst am Ende – wie bei der echten Prüfung. Leer gelassene Fragen zählen als falsch.<br>Übungsmodus (Kurz / Alle): Nach jeder Frage siehst du sofort, ob es richtig war.<br>Fragen, die dir schwerfallen, kommen öfter dran. Du kannst so oft üben, wie du willst.</p>
-  </div>`;
-  app.querySelectorAll("[data-n]").forEach(b=>b.onclick=()=>{st.name=b.dataset.n; st.stufe=STUFE_VON[st.name]||st.stufe; holeServerStand(st.name); start()});
+  </div>`:""}`;
+  app.querySelectorAll("[data-n]").forEach(b=>b.onclick=()=>{ if(!confirm(`Bist du ${b.dataset.n}?`)) return; st.name=b.dataset.n; st.stufe=STUFE_VON[st.name]; ichSetzen(st.name); holeServerStand(st.name); start()});
   app.querySelectorAll("[data-s]").forEach(b=>b.onclick=()=>{st.stufe=b.dataset.s; start()});
   if($("#stat")) $("#stat").onclick=statistik;
+  if($("#wechsel")) $("#wechsel").onclick=()=>{ if(confirm("Namen ändern? Das ist nur nötig, wenn das nicht dein Handy ist.")){ ichSetzen(null); st.name=null; st.stufe=null; start() } };
+  if(!$("#modi")) return;
   const m = $("#modi");
   const bereit = st.name && st.stufe;
   const s = STUFEN[st.stufe||"B"];
@@ -359,7 +376,7 @@ function statistik(){
   const anteil=x=>Math.round(x/pool.length*100);
   const best=pr.filter(r=>r.r>=STUFEN[r.s].min).length;
   app.innerHTML=`<div class="karte"><h2>📊 Meine Statistik</h2>
-    <p class="klein" style="margin-top:-6px">${esc(st.name)} · Stufe ${s.name} · gespeichert nur auf diesem Handy</p>
+    <p class="klein" style="margin-top:-6px">Stufe ${s.name} · 🔒 nur auf deinem Handy gespeichert</p>
     <div class="kacheln">
       <div><b>${runs.length}</b><span>Durchgänge</span></div>
       <div><b>${gesR+gesF?Math.round(gesR/(gesR+gesF)*100)+" %":"–"}</b><span>richtig gesamt</span></div>
