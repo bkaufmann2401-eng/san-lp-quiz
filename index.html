@@ -63,6 +63,8 @@ input[type=password]{width:100%;padding:12px;border:1px solid var(--linie);borde
 footer{text-align:center;color:#9a9aa0;font-size:.75rem;padding:18px 0 30px;user-select:none}
 .klein{font-size:.85rem;color:var(--grau)}
 .versteckt{display:none}
+.uhr{color:var(--txt);font-variant-numeric:tabular-nums}
+.uhr.knapp{color:var(--rot)}
 .held{display:flex;align-items:center;gap:16px;padding:6px 4px 16px}
 .held img{height:96px;width:auto;flex:none;filter:drop-shadow(0 2px 4px rgba(0,0,0,.2))}
 .held b{display:block;font-size:1.2rem;margin-bottom:2px}
@@ -89,9 +91,9 @@ const FRAGEN = [{"n": 1, "q": "In welchem Abstand vom Unfallgeschehen wird bei e
 // ==========================
 
 const STUFEN = {
-  B:{name:"Bronze",farbe:"var(--bronze)",max:40,pruef:20,min:15},
-  S:{name:"Silber",farbe:"var(--silber)",max:50,pruef:30,min:25},
-  G:{name:"Gold",  farbe:"var(--gold)",  max:60,pruef:40,min:35}
+  B:{name:"Bronze",farbe:"var(--bronze)",max:40,pruef:20,min:15,zeit:10},
+  S:{name:"Silber",farbe:"var(--silber)",max:50,pruef:30,min:25,zeit:15},
+  G:{name:"Gold",  farbe:"var(--gold)",  max:60,pruef:40,min:35,zeit:20}
 };
 const GEWICHT = {neu:2.5, 0:6, 1:3, 2:1.5, 3:0.8, 4:0.4};
 const LS_KEY = "sanlp_ffl_v1";
@@ -127,7 +129,7 @@ function start(){
   </div>
   <div class="karte"><h2>3. Wie viele Fragen?</h2>
     <div class="modi" id="modi"></div>
-    <p class="klein" style="margin-top:12px">Fragen, die dir schwerfallen, kommen öfter dran. Du kannst so oft üben, wie du willst.</p>
+    <p class="klein" style="margin-top:12px">Im Prüfungsmodus läuft die Sollzeit wie bei der echten Prüfung. Während du die Lösung einer Frage anschaust, ist die Uhr angehalten.<br>Fragen, die dir schwerfallen, kommen öfter dran. Du kannst so oft üben, wie du willst.</p>
   </div>`;
   app.querySelectorAll("[data-n]").forEach(b=>b.onclick=()=>{st.name=b.dataset.n; st.stufe=STUFE_VON[st.name]||st.stufe; holeServerStand(st.name); start()});
   app.querySelectorAll("[data-s]").forEach(b=>b.onclick=()=>{st.stufe=b.dataset.s; start()});
@@ -135,9 +137,9 @@ function start(){
   const bereit = st.name && st.stufe;
   const s = STUFEN[st.stufe||"B"];
   const opts = [
-    [s.pruef, `Wie bei der Prüfung – ${s.pruef} Fragen`],
-    [10, "Kurz – 10 Fragen"],
-    [s.max, `Alle ${s.max} Fragen der Stufe`]
+    [s.pruef, `Wie bei der Prüfung – ${s.pruef} Fragen in ${s.zeit} Min.`],
+    [10, "Kurz – 10 Fragen (ohne Zeit)"],
+    [s.max, `Alle ${s.max} Fragen der Stufe (ohne Zeit)`]
   ];
   m.innerHTML = opts.map(([n,t],i)=>`<button class="btn ${i===0?'haupt':'zweit'}" data-anz="${n}" ${bereit?'':'disabled'}>${t}</button>`).join("")
     + (bereit?"":`<p class="klein">Bitte zuerst Namen und Stufe wählen.</p>`);
@@ -181,6 +183,7 @@ function ziehen(name,stufe,anzahl){
 function quizStart(anzahl, eigeneListe){
   st.liste = eigeneListe || ziehen(st.name,st.stufe,anzahl);
   st.pos=0; st.antworten=[]; st.offiziell = !eigeneListe && anzahl===STUFEN[st.stufe].pruef;
+  uhrStop(); st.rest = st.offiziell ? STUFEN[st.stufe].zeit*60 : null; st.zeitAus=false;
   frageZeigen();
 }
 
@@ -190,7 +193,7 @@ function frageZeigen(){
   st.wahl = new Set(); st.geprueft=false;
   const proz = st.pos/st.liste.length*100;
   app.innerHTML = `<div class="karte" id="fk">
-    <div class="meta"><span>${esc(st.name)} · ${STUFEN[st.stufe].name}</span><span>Frage ${st.pos+1} / ${st.liste.length}</span></div>
+    <div class="meta"><span>${esc(st.name)} · ${STUFEN[st.stufe].name}</span><span>${st.rest!=null?`<b id="uhr" class="uhr">${fmt(st.rest)}</b> · `:""}Frage ${st.pos+1} / ${st.liste.length}</span></div>
     <div class="balken"><div style="width:${proz}%"></div></div>
     <p class="frage">${esc(f.q)}</p>
     <p class="hinweis">Eine, mehrere oder alle Antworten können richtig sein. <span class="chip">Katalog Nr. ${f.n}</span></p>
@@ -207,11 +210,33 @@ function frageZeigen(){
     $("#knopf").disabled = st.wahl.size===0;
   });
   $("#knopf").onclick = ()=> st.geprueft ? weiter() : pruefen();
-  $("#abbruch").onclick = ()=>{ if(confirm("Quiz abbrechen? Bisherige Antworten werden trotzdem fürs Lernen gemerkt.")) start() };
+  $("#abbruch").onclick = ()=>{ if(confirm("Quiz abbrechen? Bisherige Antworten werden trotzdem fürs Lernen gemerkt.")){ uhrStop(); start() } };
   window.scrollTo(0,0);
+  uhrStart();
+}
+
+// ---------- Sollzeit (nur Prüfungsmodus) ----------
+let uhrId=null;
+const fmt = s => Math.floor(s/60)+":"+String(s%60).padStart(2,"0");
+function uhrStart(){
+  if(st.rest==null) return;
+  uhrStop();
+  uhrId=setInterval(()=>{
+    st.rest--;
+    const u=$("#uhr"); if(u){ u.textContent=fmt(Math.max(0,st.rest)); u.classList.toggle("knapp",st.rest<=60) }
+    if(st.rest<=0){ uhrStop(); zeitAbgelaufen() }
+  },1000);
+}
+function uhrStop(){ if(uhrId){ clearInterval(uhrId); uhrId=null } }
+function zeitAbgelaufen(){
+  st.zeitAus=true;
+  for(let i=st.pos;i<st.liste.length;i++) st.antworten.push({n:st.liste[i].n, ok:false, wahl:[], leer:true});
+  alert("⏱ Die Sollzeit ist abgelaufen! Nicht beantwortete Fragen zählen – wie bei der Prüfung – als falsch.");
+  ende();
 }
 
 function pruefen(){
+  uhrStop();
   const f = st.liste[st.pos];
   const gewaehlt = [...st.wahl].sort();
   const ok = gewaehlt.length===f.c.length && gewaehlt.every((x,i)=>x===f.c[i]);
@@ -243,6 +268,7 @@ function weiter(){ st.pos++; st.pos<st.liste.length ? frageZeigen() : ende() }
 
 // ---------- Auswertung für Teilnehmer ----------
 function ende(){
+  uhrStop();
   const gesamt=st.antworten.length, richtig=st.antworten.filter(a=>a.ok).length;
   const quote = Math.round(richtig/gesamt*100);
   const s = STUFEN[st.stufe];
@@ -257,9 +283,10 @@ function ende(){
   else urteil = `<p class="klein">Zum Vergleich: Bei der Prüfung (${s.name}) braucht man ${Math.round(s.min/s.pruef*100)} %.</p>`;
   app.innerHTML = `<div class="karte">
     <img src="medaille.png" alt="" style="height:70px;float:right;margin-left:10px">
-    <h2>Geschafft, ${esc(st.name.split(" ").slice(-1)[0])}!</h2>
+    <h2>${st.zeitAus?"Zeit um, ":"Geschafft, "}${esc(st.name.split(" ").slice(-1)[0])}!</h2>
     <div class="quote ${quote>=Math.round(s.min/s.pruef*100)?'ergebnis-ok':'ergebnis-nok'}">${quote} %</div>
     <p>${richtig} von ${gesamt} Fragen richtig · Stufe ${s.name}</p>
+    ${st.rest!=null?(st.zeitAus?`<p class="ergebnis-nok">⏱ Zeit abgelaufen – ${st.antworten.filter(a=>a.leer).length} Fragen nicht mehr beantwortet.</p>`:`<p class="klein">⏱ Benötigte Zeit: ${fmt(s.zeit*60-st.rest)} von ${s.zeit}:00 Min.</p>`):""}
     ${urteil}
     <div class="reihe"><button class="btn haupt" id="nochmal">Nochmal üben</button>${falsche.length?`<button class="btn zweit" id="nurf">Nur die falschen (${falsche.length})</button>`:""}</div>
     <div class="reihe"><button class="btn zweit" id="home">Zur Startseite</button></div>
@@ -267,7 +294,7 @@ function ende(){
   ${falsche.length?`<div class="karte"><h2>Deine falschen Antworten</h2>${falsche.map(a=>{
     const f=FRAGEN.find(x=>x.n===a.n);
     return `<div class="fehler"><p><b>${esc(f.q)}</b> <span class="chip">Nr. ${f.n}</span></p>
-      <p><span class="lbl">Deine Antwort</span><br>${a.wahl.map(i=>`${B(i)} ${esc(f.o[i])}`).join("<br>")}</p>
+      <p><span class="lbl">Deine Antwort</span><br>${a.leer?"<i>nicht beantwortet (Zeit abgelaufen)</i>":a.wahl.map(i=>`${B(i)} ${esc(f.o[i])}`).join("<br>")}</p>
       <p><span class="lbl">Richtig</span><br>${f.c.map(i=>`${B(i)} ${esc(f.o[i])}`).join("<br>")}</p></div>`}).join("")}</div>`
   :`<div class="karte"><p>Alles richtig – super! 💪</p></div>`}`;
   $("#nochmal").onclick=()=>quizStart(gesamt);
