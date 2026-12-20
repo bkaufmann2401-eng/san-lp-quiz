@@ -4,6 +4,13 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="robots" content="noindex, nofollow">
+<meta name="theme-color" content="#c8102e">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="SAN-LP Quiz">
+<link rel="apple-touch-icon" href="icon-180.png">
+<link rel="icon" href="icon-192.png">
+<link rel="manifest" href="manifest.json">
 <title>SAN-LP Station 1 – FF Labuttendorf</title>
 <style>
 :root{--rot:#c8102e;--rot-d:#9e0c24;--txt:#1d1d1f;--grau:#55555b;--hell:#f4f4f6;--linie:#e2e2e6;--gruen:#1f8a4c;--gruen-h:#e6f5ec;--rot-h:#fdeaea;--bronze:#a86a32;--silber:#8a8f99;--gold:#c9a227}
@@ -72,6 +79,20 @@ input[type=password]{width:100%;padding:12px;border:1px solid var(--linie);borde
 footer{text-align:center;color:#8a8a90;font-size:.78rem;padding:18px 0 30px;user-select:none}
 .klein{font-size:.9rem;color:var(--grau)}
 .versteckt{display:none}
+.statbtn{margin:-2px 0 12px;text-align:center;font-weight:600;border-color:var(--rot);color:var(--rot)}
+.kacheln{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.kacheln div{background:var(--hell);border-radius:12px;padding:12px}
+.kacheln b{display:block;font-size:1.5rem}
+.kacheln span{font-size:.85rem;color:var(--grau)}
+.stand{display:flex;height:16px;border-radius:8px;overflow:hidden;background:var(--linie);margin-bottom:12px}
+.legende p{margin:6px 0;display:flex;align-items:center;gap:8px}
+.legende i{width:14px;height:14px;border-radius:4px;flex:none}
+.verlauf{display:flex;align-items:flex-end;gap:4px;height:170px;margin-bottom:8px}
+.verlauf div{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:flex-end;height:100%;min-width:0}
+.verlauf span{font-size:.7rem;color:var(--grau)}
+.verlauf i{width:100%;max-width:28px;border-radius:5px 5px 0 0}
+.verlauf small{font-size:.62rem;color:var(--grau);margin-top:3px;text-align:center;line-height:1.2}
+.loesch{background:none;border:none;color:var(--grau);text-decoration:underline;font-size:.85rem;padding:10px 0;font-family:inherit;cursor:pointer}
 .uhr{color:var(--txt);font-size:1.05rem;font-variant-numeric:tabular-nums}
 .uhr.knapp{color:var(--rot)}
 .held{display:flex;align-items:center;gap:16px;padding:6px 4px 16px}
@@ -136,6 +157,7 @@ function start(){
   app.innerHTML = `
   <div class="held"><img src="medaille.png" alt="SAN-Leistungsabzeichen"><div><b>Fit für die SAN-LP</b><span>Station 1 – Theorie. Übe die Fragen deiner Stufe, so oft du willst.</span></div></div>
   <div class="karte"><h2>1. Wer bist du?</h2>
+    ${st.name?`<button class="btn zweit statbtn" id="stat">📊 Meine Statistik – ${esc(st.name)}</button>`:""}
     <div class="namen">${MITGLIEDER.map(n=>`<button class="btn ${st.name===n?'aktiv':''}" data-n="${esc(n)}"><span class="punkt" style="background:${STUFEN[STUFE_VON[n]].farbe};margin:0 6px 0 0;vertical-align:-1px"></span>${esc(n)}</button>`).join("")}</div>
   </div>
   <div class="karte"><h2>2. Stufe</h2>${st.name?`<p class="klein" style="margin:-6px 0 10px">Deine Stufe ist voreingestellt – zum Üben kannst du auch eine andere wählen.</p>`:""}
@@ -147,6 +169,7 @@ function start(){
   </div>`;
   app.querySelectorAll("[data-n]").forEach(b=>b.onclick=()=>{st.name=b.dataset.n; st.stufe=STUFE_VON[st.name]||st.stufe; holeServerStand(st.name); start()});
   app.querySelectorAll("[data-s]").forEach(b=>b.onclick=()=>{st.stufe=b.dataset.s; start()});
+  if($("#stat")) $("#stat").onclick=statistik;
   const m = $("#modi");
   const bereit = st.name && st.stufe;
   const s = STUFEN[st.stufe||"B"];
@@ -291,7 +314,7 @@ function ende(){
   const quote = Math.round(richtig/gesamt*100);
   const s = STUFEN[st.stufe];
   const p = person(st.name);
-  p.runs.push({t:Date.now(),s:st.stufe,r:richtig,g:gesamt}); speichern();
+  p.runs.push({t:Date.now(),s:st.stufe,r:richtig,g:gesamt,pr:st.offiziell?1:0,d:st.rest!=null?s.zeit*60-st.rest:null}); speichern();
   aufServer({action:"speichern",name:st.name,stufe:s.name,richtig,gesamt,antworten:st.antworten});
   const falsche = st.antworten.filter(a=>!a.ok);
   let urteil;
@@ -307,7 +330,7 @@ function ende(){
     ${st.rest!=null?(st.zeitAus?`<p class="ergebnis-nok">⏱ Zeit abgelaufen – ${st.antworten.filter(a=>a.leer).length} Fragen nicht mehr beantwortet.</p>`:`<p class="klein">⏱ Benötigte Zeit: ${fmt(s.zeit*60-st.rest)} von ${s.zeit}:00 Min.</p>`):""}
     ${urteil}
     <div class="reihe"><button class="btn haupt" id="nochmal">Nochmal üben</button>${falsche.length?`<button class="btn zweit" id="nurf">Nur die falschen (${falsche.length})</button>`:""}</div>
-    <div class="reihe"><button class="btn zweit" id="home">Zur Startseite</button></div>
+    <div class="reihe"><button class="btn zweit" id="home">Startseite</button><button class="btn zweit" id="zurStat">📊 Statistik</button></div>
   </div>
   ${falsche.length?`<div class="karte"><h2>Deine falschen Antworten</h2>${falsche.map(a=>{
     const f=FRAGEN.find(x=>x.n===a.n);
@@ -316,8 +339,53 @@ function ende(){
       <p><span class="lbl">Richtig</span><br>${f.c.map(i=>`${B(i)} ${esc(f.o[i])}`).join("<br>")}</p></div>`}).join("")}</div>`
   :`<div class="karte"><p>Alles richtig – super! 💪</p></div>`}`;
   $("#nochmal").onclick=()=>quizStart(gesamt);
-  $("#home").onclick=start;
+  $("#home").onclick=start; $("#zurStat").onclick=statistik;
   if(falsche.length) $("#nurf").onclick=()=>quizStart(0, falsche.map(a=>FRAGEN.find(x=>x.n===a.n)));
+  window.scrollTo(0,0);
+}
+
+// ---------- Persönliche Statistik (nur lokal) ----------
+function statistik(){
+  const p=person(st.name), s=STUFEN[st.stufe||STUFE_VON[st.name]||"B"];
+  const pool=FRAGEN.filter(f=>f.n<=s.max);
+  let sicher=0,lernen=0,schwer=0,neu=0;
+  pool.forEach(f=>{const q=p.q[f.n]; if(!q) neu++; else if(q.box>=3) sicher++; else if(q.box>=1) lernen++; else schwer++;});
+  const runs=p.runs.slice().sort((a,b)=>a.t-b.t);
+  const pr=runs.filter(r=>r.pr), pq=r=>Math.round(r.r/r.g*100);
+  const gesR=Object.values(p.q).reduce((a,q)=>a+q.r,0), gesF=Object.values(p.q).reduce((a,q)=>a+q.f,0);
+  const fehlerliste=pool.filter(f=>p.q[f.n]&&p.q[f.n].f>0).sort((a,b)=>(p.q[a.n].box-p.q[b.n].box)||(p.q[b.n].f-p.q[a.n].f)).slice(0,10);
+  const letzte=runs.slice(-12);
+  const dat=t=>new Date(t).toLocaleDateString("de-AT",{day:"2-digit",month:"2-digit"});
+  const anteil=x=>Math.round(x/pool.length*100);
+  const best=pr.filter(r=>r.r>=STUFEN[r.s].min).length;
+  app.innerHTML=`<div class="karte"><h2>📊 Meine Statistik</h2>
+    <p class="klein" style="margin-top:-6px">${esc(st.name)} · Stufe ${s.name} · gespeichert nur auf diesem Handy</p>
+    <div class="kacheln">
+      <div><b>${runs.length}</b><span>Durchgänge</span></div>
+      <div><b>${gesR+gesF?Math.round(gesR/(gesR+gesF)*100)+" %":"–"}</b><span>richtig gesamt</span></div>
+      <div><b>${pr.length?best+"/"+pr.length:"–"}</b><span>Prüfungen bestanden</span></div>
+      <div><b>${pr.length?Math.max(...pr.map(pq))+" %":"–"}</b><span>beste Prüfung</span></div>
+    </div></div>
+  <div class="karte"><h2>Lernstand ${s.name} (${pool.length} Fragen)</h2>
+    <div class="stand"><div style="width:${anteil(sicher)}%;background:var(--gruen)"></div><div style="width:${anteil(lernen)}%;background:#e0a526"></div><div style="width:${anteil(schwer)}%;background:var(--rot)"></div></div>
+    <div class="legende">
+      <p><i style="background:var(--gruen)"></i><b>${sicher}</b> sitzen (mehrmals hintereinander richtig)</p>
+      <p><i style="background:#e0a526"></i><b>${lernen}</b> im Lernen</p>
+      <p><i style="background:var(--rot)"></i><b>${schwer}</b> zuletzt falsch</p>
+      <p><i style="background:var(--linie)"></i><b>${neu}</b> noch nicht geübt</p>
+    </div></div>
+  <div class="karte"><h2>Verlauf</h2>
+    ${letzte.length?`<div class="verlauf">${letzte.map(r=>`<div title="${pq(r)} %"><span>${pq(r)}</span><i style="height:${Math.max(4,pq(r))}%;background:${pq(r)>=Math.round(STUFEN[r.s].min/STUFEN[r.s].pruef*100)?"var(--gruen)":"var(--rot)"}"></i><small>${dat(r.t)}${r.pr?"<br>⏱":""}</small></div>`).join("")}</div>
+    <p class="klein">Die letzten ${letzte.length} Durchgänge in %. Grün = über der Prüfungsgrenze, ⏱ = Prüfungsmodus.</p>`:"<p class='klein'>Noch keine Durchgänge.</p>"}</div>
+  <div class="karte"><h2>Meine schwierigsten Fragen</h2>
+    ${fehlerliste.length?fehlerliste.map(f=>`<div class="fehler"><p><b>${esc(f.q)}</b> <span class="chip">Nr. ${f.n}</span></p><p class="klein">${p.q[f.n].f}× falsch · ${p.q[f.n].r}× richtig</p><p><span class="lbl">Richtig</span><br>${f.c.map(i=>`${B(i)} ${esc(f.o[i])}`).join("<br>")}</p></div>`).join("")
+      +`<button class="btn haupt" id="schwerUeben" style="margin-top:12px">Diese Fragen jetzt üben</button>`:"<p class='klein'>Noch keine Fehler – stark!</p>"}</div>
+  <div class="karte"><div class="reihe" style="margin-top:0"><button class="btn zweit" id="zurueck">Zurück</button></div>
+    <p class="klein" style="margin-top:14px">Tipp: Seite über „Teilen → Zum Home-Bildschirm“ speichern und nicht im privaten Modus üben – dann bleibt deine Statistik erhalten.</p>
+    <button class="loesch" id="reset">Meine Statistik zurücksetzen</button></div>`;
+  $("#zurueck").onclick=start;
+  if($("#schwerUeben")) $("#schwerUeben").onclick=()=>quizStart(0,fehlerliste.slice());
+  $("#reset").onclick=()=>{ if(confirm("Wirklich ALLE deine Antworten und Durchgänge auf diesem Handy löschen? Das kann nicht rückgängig gemacht werden.")){ delete daten.p[st.name]; speichern(); start(); } };
   window.scrollTo(0,0);
 }
 
