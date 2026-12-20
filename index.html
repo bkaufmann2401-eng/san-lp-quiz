@@ -97,6 +97,26 @@ footer{text-align:center;color:#8a8a90;font-size:.78rem;padding:18px 0 30px;user
 .verlauf span{font-size:.7rem;color:var(--grau)}
 .verlauf i{width:100%;max-width:28px;border-radius:5px 5px 0 0}
 .verlauf small{font-size:.62rem;color:var(--grau);margin-top:3px;text-align:center;line-height:1.2}
+.raster{display:grid;grid-template-columns:repeat(auto-fill,minmax(52px,1fr));gap:6px}
+.zelle{position:relative;aspect-ratio:1;border-radius:10px;border:2px solid var(--linie);background:#fff;font:inherit;font-weight:700;font-size:.95rem;color:var(--txt);cursor:pointer;padding:0;display:flex;flex-direction:column;align-items:center;justify-content:center;-webkit-tap-highlight-color:transparent}
+.zelle i{font-style:normal;font-size:.85rem;line-height:1;height:.9rem}
+.zelle.x{background:var(--rot-h);border-color:var(--rot);color:var(--rot)}
+.zelle.lern{background:#fff6e3;border-color:#e0a526;color:#8a5d00}
+.zelle.ok{background:var(--gruen-h);border-color:var(--gruen);color:var(--gruen)}
+.zelle.neu{color:#9a9aa0}
+.zelle:hover{transform:scale(1.06)}
+.reihe-leg{display:flex;flex-wrap:wrap;gap:4px 14px;margin-top:12px}
+.reihe-leg p{margin:0;font-size:.85rem}
+.zelle-mini{width:20px!important;height:20px!important;border-radius:5px;border:2px solid var(--linie);font-style:normal;font-size:.7rem;display:inline-flex;align-items:center;justify-content:center;font-weight:700}
+.zelle-mini.x{background:var(--rot-h);border-color:var(--rot);color:var(--rot)}
+.zelle-mini.lern{background:#fff6e3;border-color:#e0a526;color:#8a5d00}
+.zelle-mini.ok{background:var(--gruen-h);border-color:var(--gruen);color:var(--gruen)}
+.pop{position:fixed;z-index:30;background:#fff;box-shadow:0 12px 40px rgba(0,0,0,.28);padding:14px 16px;overflow:auto}
+.pop.schwebt{border-radius:14px;max-height:70vh}
+.pop.blatt{left:0;right:0;bottom:0;border-radius:18px 18px 0 0;max-height:80vh;padding-bottom:calc(16px + env(safe-area-inset-bottom))}
+.griff{width:40px;height:5px;border-radius:3px;background:var(--linie);margin:0 auto 10px}
+.popopt{margin:6px 0;font-size:.95rem;padding:6px 8px;border-radius:8px;color:var(--grau)}
+.popopt.r{background:var(--gruen-h);color:var(--txt);font-weight:600}
 .loesch{background:none;border:none;color:var(--grau);text-decoration:underline;font-size:.85rem;padding:10px 0;font-family:inherit;cursor:pointer}
 .uhr{color:var(--txt);font-size:1.05rem;font-variant-numeric:tabular-nums}
 .uhr.knapp{color:var(--rot)}
@@ -370,7 +390,7 @@ function statistik(){
   const runs=p.runs.slice().sort((a,b)=>a.t-b.t);
   const pr=runs.filter(r=>r.pr), pq=r=>Math.round(r.r/r.g*100);
   const gesR=Object.values(p.q).reduce((a,q)=>a+q.r,0), gesF=Object.values(p.q).reduce((a,q)=>a+q.f,0);
-  const fehlerliste=pool.filter(f=>p.q[f.n]&&p.q[f.n].f>0).sort((a,b)=>(p.q[a.n].box-p.q[b.n].box)||(p.q[b.n].f-p.q[a.n].f)).slice(0,10);
+  const fehlerliste=pool.filter(f=>p.q[f.n]&&p.q[f.n].f>0&&p.q[f.n].box<3).sort((a,b)=>(p.q[a.n].box-p.q[b.n].box)||(p.q[b.n].f-p.q[a.n].f)).slice(0,20);
   const letzte=runs.slice(-12);
   const dat=t=>new Date(t).toLocaleDateString("de-AT",{day:"2-digit",month:"2-digit"});
   const anteil=x=>Math.round(x/pool.length*100);
@@ -394,17 +414,47 @@ function statistik(){
   <div class="karte"><h2>Verlauf</h2>
     ${letzte.length?`<div class="verlauf">${letzte.map(r=>`<div title="${pq(r)} %"><span>${pq(r)}</span><i style="height:${Math.max(4,pq(r))}%;background:${pq(r)>=Math.round(STUFEN[r.s].min/STUFEN[r.s].pruef*100)?"var(--gruen)":"var(--rot)"}"></i><small>${dat(r.t)}${r.pr?"<br>⏱":""}</small></div>`).join("")}</div>
     <p class="klein">Die letzten ${letzte.length} Durchgänge in %. Grün = über der Prüfungsgrenze, ⏱ = Prüfungsmodus.</p>`:"<p class='klein'>Noch keine Durchgänge.</p>"}</div>
-  <div class="karte"><h2>Meine schwierigsten Fragen</h2>
-    ${fehlerliste.length?fehlerliste.map(f=>`<div class="fehler"><p><b>${esc(f.q)}</b> <span class="chip">Nr. ${f.n}</span></p><p class="klein">${p.q[f.n].f}× falsch · ${p.q[f.n].r}× richtig</p><p><span class="lbl">Richtig</span><br>${f.c.map(i=>`${B(i)} ${esc(f.o[i])}`).join("<br>")}</p></div>`).join("")
-      +`<button class="btn haupt" id="schwerUeben" style="margin-top:12px">Diese Fragen jetzt üben</button>`:"<p class='klein'>Noch keine Fehler – stark!</p>"}</div>
+  <div class="karte"><h2>Meine Fragen im Überblick</h2>
+    <p class="klein" style="margin:-6px 0 12px">${matchMedia("(hover:hover)").matches?"Fahre mit der Maus über eine Nummer":"Tippe auf eine Nummer"}, um die Frage zu sehen.</p>
+    <div class="raster">${pool.map(f=>{const q=p.q[f.n];const k=!q?"neu":q.box>=3?"ok":q.box>=1?"lern":"x";
+      return `<button class="zelle ${k}" data-f="${f.n}"><span>${f.n}</span><i>${k==="x"?"✗":k==="ok"?"✓":k==="lern"?"•":""}</i></button>`}).join("")}</div>
+    <div class="legende reihe-leg"><p><i class="zelle-mini x">✗</i>zuletzt falsch</p><p><i class="zelle-mini lern">•</i>im Lernen</p><p><i class="zelle-mini ok">✓</i>sitzt</p><p><i class="zelle-mini neu"></i>noch nicht geübt</p></div>
+    ${fehlerliste.length?`<button class="btn haupt" id="schwerUeben" style="margin-top:14px">✗ Meine Fehlerfragen üben (${fehlerliste.length})</button>`:""}
+  </div>
   <div class="karte"><div class="reihe" style="margin-top:0"><button class="btn zweit" id="zurueck">Zurück</button></div>
     <p class="klein" style="margin-top:14px">Tipp: Seite über „Teilen → Zum Home-Bildschirm“ speichern und nicht im privaten Modus üben – dann bleibt deine Statistik erhalten.</p>
     <button class="loesch" id="reset">Meine Statistik zurücksetzen</button></div>`;
   $("#zurueck").onclick=start;
+  const hover=matchMedia("(hover:hover)").matches;
+  app.querySelectorAll(".zelle").forEach(z=>{
+    const n=+z.dataset.f;
+    if(hover){ z.onmouseenter=()=>popZeigen(n,p,z); z.onmouseleave=popWeg; }
+    z.onclick=e=>{e.stopPropagation(); popZeigen(n,p,hover?z:null)};
+  });
   if($("#schwerUeben")) $("#schwerUeben").onclick=()=>quizStart(0,fehlerliste.slice());
   $("#reset").onclick=()=>{ if(confirm("Wirklich ALLE deine Antworten und Durchgänge auf diesem Handy löschen? Das kann nicht rückgängig gemacht werden.")){ delete daten.p[st.name]; speichern(); start(); } };
   window.scrollTo(0,0);
 }
+
+function popZeigen(n,p,anker){
+  const f=FRAGEN.find(x=>x.n===n), q=p.q[n];
+  let pop=$("#pop"); if(!pop){ pop=document.createElement("div"); pop.id="pop"; document.body.appendChild(pop);
+    document.addEventListener("click",e=>{ if(!pop.contains(e.target)) popWeg() }); }
+  pop.className=anker?"pop schwebt":"pop blatt";
+  pop.innerHTML=`${anker?"":`<div class="griff"></div>`}<p class="klein" style="margin:0 0 4px">Frage Nr. ${n} · ${q?`${q.f}× falsch · ${q.r}× richtig`:"noch nicht geübt"}</p>
+    <p class="frage" style="font-size:1.02rem">${esc(f.q)}</p>
+    ${f.o.map((o,i)=>`<p class="popopt ${f.c.includes(i)?"r":""}">${f.c.includes(i)?"✓":"&nbsp;"} ${B(i)} ${esc(o)}</p>`).join("")}
+    ${anker?"":`<button class="btn zweit" style="margin-top:10px" onclick="popWeg()">Schließen</button>`}`;
+  pop.hidden=false;
+  if(anker){
+    const r=anker.getBoundingClientRect(), w=Math.min(380,innerWidth-20);
+    pop.style.width=w+"px";
+    pop.style.left=Math.max(10,Math.min(innerWidth-w-10,r.left+r.width/2-w/2))+"px";
+    const h=pop.offsetHeight;
+    pop.style.top=(r.bottom+8+h<innerHeight?r.bottom+8:Math.max(10,r.top-h-8))+"px";
+  } else { pop.style.left=pop.style.top=pop.style.width=""; }
+}
+function popWeg(){ const pop=$("#pop"); if(pop) pop.hidden=true }
 
 // ---------- Versteckte Auswertung ----------
 // Öffnen: 5× schnell auf die Fußzeile tippen oder Adresse mit #intern aufrufen
