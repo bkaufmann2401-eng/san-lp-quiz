@@ -129,7 +129,7 @@ function start(){
   </div>
   <div class="karte"><h2>3. Wie viele Fragen?</h2>
     <div class="modi" id="modi"></div>
-    <p class="klein" style="margin-top:12px">Im Prüfungsmodus läuft die Sollzeit wie bei der echten Prüfung. Während du die Lösung einer Frage anschaust, ist die Uhr angehalten.<br>Fragen, die dir schwerfallen, kommen öfter dran. Du kannst so oft üben, wie du willst.</p>
+    <p class="klein" style="margin-top:12px">Prüfungsmodus: Sollzeit läuft, die Auswertung gibt es erst am Ende – wie bei der echten Prüfung. Leer gelassene Fragen zählen als falsch.<br>Übungsmodus (Kurz / Alle): Nach jeder Frage siehst du sofort, ob es richtig war.<br>Fragen, die dir schwerfallen, kommen öfter dran. Du kannst so oft üben, wie du willst.</p>
   </div>`;
   app.querySelectorAll("[data-n]").forEach(b=>b.onclick=()=>{st.name=b.dataset.n; st.stufe=STUFE_VON[st.name]||st.stufe; holeServerStand(st.name); start()});
   app.querySelectorAll("[data-s]").forEach(b=>b.onclick=()=>{st.stufe=b.dataset.s; start()});
@@ -199,7 +199,7 @@ function frageZeigen(){
     <p class="hinweis">Eine, mehrere oder alle Antworten können richtig sein. <span class="chip">Katalog Nr. ${f.n}</span></p>
     <div id="opts">${f.o.map((o,i)=>`<div class="opt" data-i="${i}"><span class="box"></span><span class="bu">${B(i)}</span><span>${esc(o)}</span></div>`).join("")}</div>
     <div id="urteil"></div>
-    <button class="btn haupt" id="knopf" disabled>Antwort prüfen</button>
+    <button class="btn haupt" id="knopf" ${st.offiziell?"":"disabled"}>${st.offiziell?(st.pos+1<st.liste.length?"Weiter":"Abgeben"):"Antwort prüfen"}</button>
     <div class="reihe"><button class="btn zweit" id="abbruch">Abbrechen</button></div>
   </div>`;
   app.querySelectorAll(".opt").forEach(el=>el.onclick=()=>{
@@ -207,7 +207,7 @@ function frageZeigen(){
     const i=+el.dataset.i;
     st.wahl.has(i)?st.wahl.delete(i):st.wahl.add(i);
     el.classList.toggle("gew"); el.querySelector(".box").textContent = st.wahl.has(i)?"✓":"";
-    $("#knopf").disabled = st.wahl.size===0;
+    if(!st.offiziell) $("#knopf").disabled = st.wahl.size===0;
   });
   $("#knopf").onclick = ()=> st.geprueft ? weiter() : pruefen();
   $("#abbruch").onclick = ()=>{ if(confirm("Quiz abbrechen? Bisherige Antworten werden trotzdem fürs Lernen gemerkt.")){ uhrStop(); start() } };
@@ -241,6 +241,7 @@ function pruefen(){
   const gewaehlt = [...st.wahl].sort();
   const ok = gewaehlt.length===f.c.length && gewaehlt.every((x,i)=>x===f.c[i]);
   st.geprueft = true;
+  if(st.offiziell){ merken(f,ok,gewaehlt); return weiter(); }
   $("#fk").classList.add("gesperrt");
   app.querySelectorAll(".opt").forEach(el=>{
     const i=+el.dataset.i, r=f.c.includes(i), g=st.wahl.has(i);
@@ -256,6 +257,10 @@ function pruefen(){
     ? `<p class="urteil ok">✔ Richtig!</p>`
     : `<p class="urteil nok">✘ Leider falsch. Richtig wäre: ${f.c.map(B).join(", ")}</p>`;
   $("#knopf").textContent = st.pos+1<st.liste.length ? "Weiter" : "Zur Auswertung";
+  merken(f,ok,gewaehlt);
+}
+
+function merken(f,ok,gewaehlt){
   // Lernstand aktualisieren
   const p = person(st.name), q = p.q[f.n] || {box:0,r:0,f:0};
   if(!p.q[f.n]) q.box = ok?1:0; else q.box = ok?Math.min(4,q.box+1):0;
@@ -294,7 +299,7 @@ function ende(){
   ${falsche.length?`<div class="karte"><h2>Deine falschen Antworten</h2>${falsche.map(a=>{
     const f=FRAGEN.find(x=>x.n===a.n);
     return `<div class="fehler"><p><b>${esc(f.q)}</b> <span class="chip">Nr. ${f.n}</span></p>
-      <p><span class="lbl">Deine Antwort</span><br>${a.leer?"<i>nicht beantwortet (Zeit abgelaufen)</i>":a.wahl.map(i=>`${B(i)} ${esc(f.o[i])}`).join("<br>")}</p>
+      <p><span class="lbl">Deine Antwort</span><br>${a.leer?"<i>nicht beantwortet (Zeit abgelaufen)</i>":(a.wahl.length?a.wahl.map(i=>`${B(i)} ${esc(f.o[i])}`).join("<br>"):"<i>keine Antwort angekreuzt</i>")}</p>
       <p><span class="lbl">Richtig</span><br>${f.c.map(i=>`${B(i)} ${esc(f.o[i])}`).join("<br>")}</p></div>`}).join("")}</div>`
   :`<div class="karte"><p>Alles richtig – super! 💪</p></div>`}`;
   $("#nochmal").onclick=()=>quizStart(gesamt);
