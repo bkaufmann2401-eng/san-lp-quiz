@@ -117,6 +117,15 @@ footer{text-align:center;color:#8a8a90;font-size:.78rem;padding:18px 0 30px;user
 .griff{width:40px;height:5px;border-radius:3px;background:var(--linie);margin:0 auto 10px}
 .popopt{margin:6px 0;font-size:.95rem;padding:6px 8px;border-radius:8px;color:var(--grau)}
 .popopt.r{background:var(--gruen-h);color:var(--txt);font-weight:600}
+.nav{position:fixed;left:0;right:0;bottom:0;z-index:15;display:flex;background:#fff;border-top:1px solid var(--linie);box-shadow:0 -2px 12px rgba(0,0,0,.06);padding-bottom:env(safe-area-inset-bottom)}
+.nav button{flex:1;background:none;border:none;font:inherit;font-size:.8rem;font-weight:600;color:var(--grau);padding:8px 4px 9px;display:flex;flex-direction:column;align-items:center;gap:2px;cursor:pointer;min-height:58px;-webkit-tap-highlight-color:transparent;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.nav button span{font-size:1.3rem;line-height:1}
+.nav[hidden]{display:none}
+.nav button.an{color:var(--rot)}
+.nav button:disabled{opacity:.35}
+body.mitnav footer{padding-bottom:calc(80px + env(safe-area-inset-bottom))}
+.aendern{display:inline-block;margin-top:6px;background:var(--hell);border:1px solid var(--linie);border-radius:20px;padding:6px 12px;font:inherit;font-size:.85rem;font-weight:600;color:var(--txt);cursor:pointer}
+.pop.blatt{z-index:40}
 .loesch{background:none;border:none;color:var(--grau);text-decoration:underline;font-size:.85rem;padding:10px 0;font-family:inherit;cursor:pointer}
 .uhr{color:var(--txt);font-size:1.05rem;font-variant-numeric:tabular-nums}
 .uhr.knapp{color:var(--rot)}
@@ -139,6 +148,7 @@ footer{text-align:center;color:#8a8a90;font-size:.78rem;padding:18px 0 30px;user
   <a href="Pruefungsfragen-SAN-LP.pdf" target="_blank" rel="noopener"><b>Prüfungsfragen (ohne Lösungen)</b><span>Stand 01.04.2022 · PDF, 11 Seiten</span></a>
 </div>
 <main id="app"></main>
+<nav id="nav" class="nav" hidden></nav>
 <footer><span id="fuss">Fragenkatalog lt. RL SAN-LP (Stand 01.07.2024)</span></footer>
 
 <script>
@@ -182,15 +192,15 @@ function aufServer(obj){
 
 // ---------- Startseite: Name wählen ----------
 function start(){
+  nav("start");
   st = {name:st.name, stufe:st.stufe, liste:[], pos:0, wahl:new Set(), geprueft:false, antworten:[]};
   app.innerHTML = `
   <div class="held"><img src="medaille.png" alt="SAN-Leistungsabzeichen"><div><b>Fit für die SAN-LP</b><span>Station 1 – Theorie. Übe die Fragen deiner Stufe, so oft du willst.</span></div></div>
   ${st.name?`<div class="karte ich">
-    <div class="ich-kopf"><div><span class="klein">Hallo</span><b>${esc(vorname(st.name))} 👋</b></div>
+    <div class="ich-kopf"><div><span class="klein">Hallo</span><b>${esc(vorname(st.name))} 👋</b><button class="aendern" id="wechsel">✎ Name ändern</button></div>
       <span class="stufenchip"><span class="punkt" style="background:${STUFEN[STUFE_VON[st.name]].farbe};margin:0 5px 0 0;vertical-align:-1px"></span>${STUFEN[STUFE_VON[st.name]].name}</span></div>
     <button class="btn zweit statbtn" id="stat">📊 Meine Statistik</button>
     <p class="klein privat">🔒 Dein Lernstand ist nur auf deinem Handy gespeichert – niemand sonst kann ihn sehen.</p>
-    <button class="wechsel" id="wechsel">Nicht ${esc(vorname(st.name))}? Namen ändern</button>
   </div>`:`<div class="karte"><h2>Wer bist du?</h2>
     <p class="klein" style="margin:-6px 0 12px">Einmal antippen – dein Handy merkt sich das. 🔒 Dein Lernstand bleibt nur auf deinem Handy.</p>
     <div class="namen">${MITGLIEDER.map(n=>`<button class="btn" data-n="${esc(n)}">${esc(n)}</button>`).join("")}</div>
@@ -202,10 +212,10 @@ function start(){
     <div class="modi" id="modi"></div>
     <p class="klein" style="margin-top:12px">Prüfungsmodus: Sollzeit läuft, die Auswertung gibt es erst am Ende – wie bei der echten Prüfung. Leer gelassene Fragen zählen als falsch.<br>Übungsmodus (Kurz / Alle): Nach jeder Frage siehst du sofort, ob es richtig war.<br>Fragen, die dir schwerfallen, kommen öfter dran. Du kannst so oft üben, wie du willst.</p>
   </div>`:""}`;
-  app.querySelectorAll("[data-n]").forEach(b=>b.onclick=()=>{ if(!confirm(`Bist du ${b.dataset.n}?`)) return; st.name=b.dataset.n; st.stufe=STUFE_VON[st.name]; ichSetzen(st.name); holeServerStand(st.name); start()});
+  app.querySelectorAll("[data-n]").forEach(b=>b.onclick=()=>nameWaehlen(b.dataset.n));
   app.querySelectorAll("[data-s]").forEach(b=>b.onclick=()=>{st.stufe=b.dataset.s; start()});
   if($("#stat")) $("#stat").onclick=statistik;
-  if($("#wechsel")) $("#wechsel").onclick=()=>{ if(confirm("Namen ändern? Das ist nur nötig, wenn das nicht dein Handy ist.")){ ichSetzen(null); st.name=null; st.stufe=null; start() } };
+  if($("#wechsel")) $("#wechsel").onclick=nameBlatt;
   if(!$("#modi")) return;
   const m = $("#modi");
   const bereit = st.name && st.stufe;
@@ -263,6 +273,7 @@ function quizStart(anzahl, eigeneListe){
 
 // ---------- Frage ----------
 function frageZeigen(){
+  nav(null);
   const f = st.liste[st.pos];
   st.wahl = new Set(); st.geprueft=false;
   const proz = st.pos/st.liste.length*100;
@@ -346,6 +357,7 @@ function weiter(){ st.pos++; st.pos<st.liste.length ? frageZeigen() : ende() }
 
 // ---------- Auswertung für Teilnehmer ----------
 function ende(){
+  nav("start");
   uhrStop();
   const gesamt=st.antworten.length, richtig=st.antworten.filter(a=>a.ok).length;
   const quote = Math.round(richtig/gesamt*100);
@@ -383,6 +395,8 @@ function ende(){
 
 // ---------- Persönliche Statistik (nur lokal) ----------
 function statistik(){
+  if(!st.name) return start();
+  nav("stat");
   const p=person(st.name), s=STUFEN[st.stufe||STUFE_VON[st.name]||"B"];
   const pool=FRAGEN.filter(f=>f.n<=s.max);
   let sicher=0,lernen=0,schwer=0,neu=0;
@@ -466,6 +480,7 @@ async function sha(t){const k=await crypto.subtle.importKey("raw",new TextEncode
 const LOKAL_HASH="829b4f5c59432610cb1e492bd514f964eea51b191ae9afdb372a3d33c8ec8b3d";
 
 function adminLogin(){
+  nav(null);
   app.innerHTML=`<div class="karte"><h2>Interner Bereich</h2>
     <input type="password" id="pw" placeholder="Passwort" autocomplete="current-password">
     <button class="btn haupt" id="los">Öffnen</button><p id="msg" class="klein"></p>
@@ -521,6 +536,34 @@ function adminZeigen(d,quelle){
 const uk=$("#unterlagenKnopf"), ul=$("#unterlagen");
 uk.onclick=e=>{e.stopPropagation();ul.hidden=!ul.hidden;uk.setAttribute("aria-expanded",!ul.hidden)};
 document.addEventListener("click",e=>{if(!ul.hidden&&!ul.contains(e.target)){ul.hidden=true;uk.setAttribute("aria-expanded","false")}});
+// ---------- Navigation ----------
+function nav(aktiv){
+  const n=$("#nav");
+  if(!aktiv){ n.hidden=true; document.body.classList.remove("mitnav"); return }
+  n.hidden=false; document.body.classList.add("mitnav");
+  n.innerHTML=`<button data-nav="start" class="${aktiv==="start"?"an":""}"><span>🏠</span>Üben</button>
+    <button data-nav="stat" class="${aktiv==="stat"?"an":""}" ${st.name?"":"disabled"}><span>📊</span>Statistik</button>
+    <button data-nav="ich"><span>👤</span>${st.name?esc(vorname(st.name)):"Name"}</button>`;
+  n.querySelector('[data-nav="start"]').onclick=()=>{popWeg();start()};
+  n.querySelector('[data-nav="stat"]').onclick=()=>{popWeg();statistik()};
+  n.querySelector('[data-nav="ich"]').onclick=e=>{e.stopPropagation();nameBlatt()};
+}
+function nameWaehlen(n){
+  st.name=n; st.stufe=STUFE_VON[n]; ichSetzen(n); holeServerStand(n); popWeg(); start(); window.scrollTo(0,0);
+}
+function nameBlatt(e){
+  if(e) e.stopPropagation();
+  let pop=$("#pop"); if(!pop){ pop=document.createElement("div"); pop.id="pop"; document.body.appendChild(pop);
+    document.addEventListener("click",ev=>{ if(!pop.contains(ev.target)) popWeg() }); }
+  pop.className="pop blatt"; pop.style.left=pop.style.top=pop.style.width="";
+  pop.innerHTML=`<div class="griff"></div><h2 style="margin-bottom:4px">${st.name?"Name ändern":"Wer bist du?"}</h2>
+    <p class="klein" style="margin:0 0 12px">${st.name?`Aktuell: <b>${esc(st.name)}</b>. Tippe auf deinen richtigen Namen.`:"Tippe auf deinen Namen."}</p>
+    <div class="namen">${MITGLIEDER.map(n=>`<button class="btn ${n===st.name?"aktiv":""}" data-wahl="${esc(n)}">${esc(n)}</button>`).join("")}</div>
+    <button class="btn zweit" style="margin-top:12px" id="blattZu">Abbrechen</button>`;
+  pop.hidden=false;
+  pop.querySelectorAll("[data-wahl]").forEach(b=>b.onclick=()=>nameWaehlen(b.dataset.wahl));
+  $("#blattZu").onclick=popWeg;
+}
 start();
 </script>
 </body>
